@@ -5,3 +5,5 @@
 *.zip
 output.ttl
 venue.json
+!ci/conformance-baseline.csv
+__pycache__/
