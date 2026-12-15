@@ -1,0 +1,12 @@
+# Dependabot: one pull request a month per ecosystem for the minor and patch updates
+# (grouped), and one per major update. Continuous integration tests each pull request;
+# a maintainer merges it, or asks @claude to fix what it breaks.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      github-actions-minor-and-patch:
+        update-types: [minor, patch]
