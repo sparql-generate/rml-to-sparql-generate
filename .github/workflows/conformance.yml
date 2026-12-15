@@ -1,0 +1,105 @@
+# The conformance of the translator on the RML test suites, run by the released Java
+# engine through kgc-bench (https://github.com/sparql-generate/kgc-bench):
+# - on every push and pull request, with the suites at the commits that kgc-bench pins,
+#   compared with ci/conformance-baseline.csv: a case that passed and no longer passes
+#   fails the run;
+# - every three months, with the latest commits of the suites, which the W3C Knowledge
+#   Graph Construction Community Group still changes: a case that no longer passes, or a
+#   new case that does not pass, fails the run and opens an issue.
+# The report is in the summary of the run, and the results are kept as an artifact.
+name: Conformance
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    - cron: "0 5 1 1,4,7,10 *"
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: "Suites at the commits pinned by kgc-bench, or at their latest commits"
+        type: choice
+        options: [pinned, latest]
+        default: pinned
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      SUITES: ${{ github.event_name == 'schedule' && 'latest' || inputs.suites || 'pinned' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: translator
+
+      - name: Tests of the comparison script
+        run: python3 -m unittest discover -s translator/ci
+
+      - uses: actions/checkout@v4
+        with:
+          repository: sparql-generate/kgc-bench
+          path: kgc-bench
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Harness, test suites, engine and judge
+        working-directory: kgc-bench
+        run: |
+          sudo apt-get install -y -q time
+          pip install -q -r requirements.txt
+          ./scripts/fetch_testcases.sh
+          KGC_BENCH_FETCH_ONLY=sg-java SKIP_PIP=1 ./scripts/fetch_engines.sh
+
+      - name: Latest commits of the test suites
+        if: env.SUITES == 'latest'
+        working-directory: kgc-bench/third_party
+        run: |
+          for s in rml-test-cases rml-core rml-io rml-fnml rml-cc rml-star rml-lv; do
+            git -C "$s" fetch -q origin
+            git -C "$s" checkout -q origin/HEAD
+            echo "$s at $(git -C "$s" log -1 --format='%h %cs %s')"
+          done
+
+      - name: Conformance
+        working-directory: kgc-bench
+        env:
+          RML2SG_DIR: ${{ github.workspace }}/translator
+          KGC_BENCH_RESULTS: ${{ runner.temp }}/results
+        run: |
+          export JAVA_HOME_BENCH="$JAVA_HOME"
+          python -m harness.conformance --modes translated --engines sg-java \
+            --mem-cap none --jobs 3 --quiet
+
+      - name: Comparison with the baseline
+        run: |
+          python3 translator/ci/check_conformance.py translator/ci/conformance-baseline.csv \
+            "${{ runner.temp }}/results/conformance.csv" --suites "$SUITES"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance-${{ env.SUITES }}
+          path: ${{ runner.temp }}/results/conformance.csv
+          if-no-files-found: ignore
+
+      - name: Issue on a failed scheduled run
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R "${{ github.repository }}" \
+            --title "Conformance on the latest RML test suites failed ($(date +%Y-%m-%d))" \
+            --body "The scheduled conformance run on the latest commits of the RML test suites failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Its summary lists the cases that no longer pass and the new cases that do not pass."
