@@ -34,14 +34,14 @@ jobs:
     env:
       SUITES: ${{ github.event_name == 'schedule' && 'latest' || inputs.suites || 'pinned' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: translator
 
       - name: Tests of the comparison script
         run: python3 -m unittest discover -s translator/ci
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: sparql-generate/kgc-bench
           path: kgc-bench
