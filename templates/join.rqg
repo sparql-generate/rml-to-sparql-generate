@@ -35,6 +35,7 @@
 PREFIX rr:   <http://www.w3.org/ns/r2rml#>
 PREFIX rml:  <http://semweb.mmlab.be/ns/rml#>
 PREFIX rmlc: <http://w3id.org/rml/>
+PREFIX afn:  <http://jena.apache.org/ARQ/function#>
 
 TEMPLATE <templates/join.rqg>(?tm, ?pom, ?pt, ?pc, ?om, ?rf, ?prf, ?dialect, ?base, ?pbase) {
   "\n  # " ?tmText " → " ?ptmText "\n"
@@ -50,12 +51,16 @@ TEMPLATE <templates/join.rqg>(?tm, ?pom, ?pt, ?pc, ?om, ?rf, ?prf, ?dialect, ?ba
   TEMPLATE { " _:r <urn:x-rml2sg:subject> ?o ." } WHERE { FILTER(?records) } .
   TEMPLATE { " ?o <urn:x-rml2sg:parent> true ." } WHERE { FILTER(!?keys) } .
   " }\n      "
-  TEMPLATE <templates/iteration.rqg>(?ptm, "parent", ?pom, ?om, ?prf) .
+  TEMPLATE <templates/iteration.rqg>(?ptm, ?pscope, ?pom, ?om, ?prf) .
   "\n      "
   TEMPLATE <templates/referenceIterators.rqg>(?psm, "", "o", ?prf, ?dialect) .
   TEMPLATE { TEMPLATE <templates/referenceIterators.rqg>(?jt, ?jr, CONCAT("q", ?h), ?prf, ?dialect) . }
   ITERATOR <iterators/joinConditions.rqg>(?om) AS ?h ?ct ?cr ?jt ?jr .
   "WHERE \{ "
+  # a parent subject that is a blank node without expression: the blank node of
+  # the parent's iteration, named by its position, as in templates/triplesMap.rqg
+  TEMPLATE { "BIND(fun:bnode(CONCAT(\"urn:x-rml2sg:iteration:" ?ptmHash ":\", STR(?ipos))) AS ?bn_o) " }
+  WHERE { FILTER(?pbn) } .
   TEMPLATE <templates/termMap.rqg>(?psm, <urn:x-rml2sg:none>, "", "o", "subject", ?prf, ?dialect, ?pbase) .
   TEMPLATE { TEMPLATE <templates/termMap.rqg>(?jt, <urn:x-rml2sg:none>, ?jr, CONCAT("q", ?h), "key", ?prf, ?dialect, ?pbase) . }
   ITERATOR <iterators/joinConditions.rqg>(?om) AS ?h ?ct ?cr ?jt ?jr .
@@ -150,6 +155,26 @@ WHERE {
   BIND(COALESCE(?sc0, <urn:x-rml2sg:none>) AS ?sc)
   BIND(IF(isIRI(?tm), CONCAT("<", STR(?tm), ">"), "[]") AS ?tmText)
   BIND(IF(isIRI(?ptm), CONCAT("<", STR(?ptm), ">"), "[]") AS ?ptmText)
+  # a parent subject map of term type BlankNode without expression: one blank
+  # node per iteration of the parent, which the object of the join must be. Both
+  # the parent triples map (templates/triplesMap.rqg) and this join name it
+  # fun:bnode("urn:x-rml2sg:iteration:<md5 of the triples map>:<position of the
+  # iteration>") (RMLTC0034d). Not for a logical view (no position), a database or SPARQL results, nor for a
+  # CSV parent whose side of the join reads no column (the CSV iterator gives the
+  # position of a row after named columns only)
+  # (the same condition as ?stable in templates/triplesMap.rqg)
+  BIND(EXISTS {
+    ?psm (rr:termType|rmlc:termType) ?pbtt . FILTER(?pbtt IN (rr:BlankNode, rmlc:BlankNode))
+    FILTER NOT EXISTS { ?psm (rr:template|rmlc:template|rml:reference|rmlc:reference|rr:column|rr:constant|rmlc:constant|rmlc:functionExecution) ?anyPbe }
+    FILTER NOT EXISTS { ?ptm rmlc:logicalSource/rmlc:viewOn ?anyPv }
+    FILTER NOT EXISTS { ?ptm (rml:logicalSource|rmlc:logicalSource) ?anyPls . ?anyPls (<urn:x-rml2sg:sql>|<urn:x-rml2sg:sparqlResults>) true }
+    FILTER(?prf != "CSV" || EXISTS {
+      ?ptm ((rr:subjectMap|rmlc:subjectMap)|(rr:predicateObjectMap|rmlc:predicateObjectMap)/(rr:predicateMap|rmlc:predicateMap|rr:objectMap|rmlc:objectMap)) ?anyPt .
+      ?anyPt (rr:template|rmlc:template|rml:reference|rmlc:reference|rr:column) ?anyPr })
+  } AS ?pbn0)
+  BIND(?pbn0 && (?prf != "CSV" || EXISTS { ?om (rr:joinCondition|rmlc:joinCondition)/(rr:parent|rmlc:parent) ?anyParentRef }) AS ?pbn)
+  BIND(IF(?pbn, "parentpos", "parent") AS ?pscope)
+  BIND(MD5(IF(isBlank(?ptm), afn:bnode(?ptm), STR(?ptm))) AS ?ptmHash)
   # one node per iteration when the predicate or a graph depends on the child
   # iteration; direct key triples otherwise (several conditions: one composite
   # key, iterators/joinKeys.rqg)

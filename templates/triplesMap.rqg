@@ -125,7 +125,7 @@ TEMPLATE <templates/triplesMap.rqg>(?tm, ?rf, ?dialect, ?base, ?gbase) {
   "  }\n  "
   # star maps with a join (RML-star): the records of their quoted triples maps
   TEMPLATE <templates/starJoins.rqg>(?tm, "graphs", ?rf, ?dialect, ?base) WHERE { FILTER(?rf = "CSV") } .
-  TEMPLATE <templates/iteration.rqg>(?tm, "tm", <urn:x-rml2sg:none>, <urn:x-rml2sg:none>, ?rf) .
+  TEMPLATE <templates/iteration.rqg>(?tm, ?scope, <urn:x-rml2sg:none>, <urn:x-rml2sg:none>, ?rf) .
 
   # CSV: the terms are bound in the WHERE clause of the triples map, which the
   # engine evaluates once per batch of rows
@@ -139,15 +139,16 @@ TEMPLATE <templates/triplesMap.rqg>(?tm, ?rf, ?dialect, ?base, ?gbase) {
 
   # one blank node per iteration for a blank node map without expression
   # ?bn_s for the subject map, ?bn_o for the
-  # object maps
-  TEMPLATE { "\n  BIND(BNODE() AS ?bn_" ?role ")" }
+  # object maps; the subject of a parent of a join (?stable), named by the
+  # position of the iteration (templates/join.rqg)
+  TEMPLATE { "\n  BIND(" IF(?stable && ?role = "s", CONCAT("fun:bnode(CONCAT(\"urn:x-rml2sg:iteration:", ?tmHash, ":\", STR(?ipos)))"), "BNODE()") " AS ?bn_" ?role ")" }
   WHERE {
     { ?tm (rr:subjectMap|rmlc:subjectMap) ?t BIND("s" AS ?role) }
     UNION { ?tm (rr:predicateObjectMap|rmlc:predicateObjectMap)/(rr:objectMap|rmlc:objectMap) ?t BIND("o" AS ?role) }
     ?t (rr:termType|rmlc:termType) ?tt .
     FILTER(?tt IN (rr:BlankNode, rmlc:BlankNode))
     FILTER NOT EXISTS { ?t (rr:template|rmlc:template|rml:reference|rmlc:reference|rr:constant|rmlc:constant) ?anon4 }
-  } GROUP BY ?role .
+  } GROUP BY ?role ?stable ?tmHash .
   # CSV: a row is one iteration, so the subject is computed once per row, in
   # the binding clauses, and read by every nested sub-query (JSONPath and
   # XPath subjects may have several values: computed in each sub-query)
@@ -186,4 +187,24 @@ TEMPLATE <templates/triplesMap.rqg>(?tm, ?rf, ?dialect, ?base, ?gbase) {
 }
 WHERE {
   BIND(IF(isIRI(?tm), CONCAT("<", STR(?tm), ">"), "[]") AS ?tmText)
+  # a subject map of term type BlankNode without expression, in a triples map
+  # that is the parent of a referencing object map: its blank node of an
+  # iteration is named by the position of the iteration, so that a join
+  # (templates/join.rqg, the same condition as ?pbn0 there) gives the same
+  # blank node (RMLTC0034d). Not for a logical view (no position), a database or SPARQL results, nor for a
+  # CSV source of which the triples map reads no column (the CSV iterator gives
+  # the position of a row after named columns only)
+  BIND(EXISTS {
+    ?tm (rr:subjectMap|rmlc:subjectMap) ?xs .
+    ?xs (rr:termType|rmlc:termType) ?xtt . FILTER(?xtt IN (rr:BlankNode, rmlc:BlankNode))
+    FILTER NOT EXISTS { ?xs (rr:template|rmlc:template|rml:reference|rmlc:reference|rr:column|rr:constant|rmlc:constant|rmlc:functionExecution) ?anyXe }
+    FILTER EXISTS { ?anyXom (rr:parentTriplesMap|rmlc:parentTriplesMap) ?tm }
+    FILTER NOT EXISTS { ?tm rmlc:logicalSource/rmlc:viewOn ?anyXv }
+    FILTER NOT EXISTS { ?tm (rml:logicalSource|rmlc:logicalSource) ?anyXls . ?anyXls (<urn:x-rml2sg:sql>|<urn:x-rml2sg:sparqlResults>) true }
+    FILTER(?rf IN ("JSONPath", "XPath") || (?rf = "CSV" && EXISTS {
+      ?tm ((rr:subjectMap|rmlc:subjectMap)|(rr:predicateObjectMap|rmlc:predicateObjectMap)/(rr:predicateMap|rmlc:predicateMap|rr:objectMap|rmlc:objectMap)) ?anyXt .
+      ?anyXt (rr:template|rmlc:template|rml:reference|rmlc:reference|rr:column) ?anyXr }))
+  } AS ?stable)
+  BIND(IF(?stable, "tmpos", "tm") AS ?scope)
+  BIND(MD5(IF(isBlank(?tm), afn:bnode(?tm), STR(?tm))) AS ?tmHash)
 }

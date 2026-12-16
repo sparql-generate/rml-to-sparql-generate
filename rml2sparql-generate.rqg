@@ -395,5 +395,7 @@ FROM GENERATE {
 WHERE {
   # the base IRI is the one given on the command line (-b)
   BIND(STR(IRI("")) AS ?base)
-  BIND(IF(EXISTS { ?x rmlc:logicalSource ?y }, "rmlc", "rml") AS ?dialect)
+  # RML-Core: its logical sources, or its subject maps (a triples map without
+  # logical source, RMLTC0032a-d; RML 1.x has rr:subjectMap)
+  BIND(IF(EXISTS { ?x (rmlc:logicalSource|rmlc:subjectMap|rmlc:subject) ?y }, "rmlc", "rml") AS ?dialect)
 }

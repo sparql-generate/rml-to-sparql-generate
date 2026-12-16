@@ -21,8 +21,10 @@
 #
 # A graph term that cannot be built (missing value, invalid IRI) leaves its
 # variable unbound, and the engine generates no quad in that graph. The graph
-# term is an IRI (default term type of a graph map); templates/checks.rqg
-# rejects a graph map of another term type.
+# term is an IRI (default term type of a graph map), or in RML-Core a blank
+# node (rml:BlankNode, with an expression: RMLTC0035a); templates/checks.rqg
+# rejects a graph map of another term type, and a blank node graph map without
+# expression.
 #
 # (GROUP BY: one clause per graph; the variables of the caller are grouped
 # by too, or they would be lost.)

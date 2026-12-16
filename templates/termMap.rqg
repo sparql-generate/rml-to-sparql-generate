@@ -34,7 +34,7 @@ TEMPLATE <templates/termMap.rqg>(?t, ?const, ?ref, ?role, ?kind, ?rf, ?dialect, 
   # constant-valued
   TEMPLATE { "BIND(" ?constTerm " AS ?" ?role ") " }
   WHERE {
-    FILTER(BOUND(?c))
+    FILTER(BOUND(?c) && !?constLang)
     BIND(IF(BOUND(?cond), CONCAT("IF(?cond_", ?role, ", ", ?constText, ", ?none)"), ?constText) AS ?constTerm)
   } .
 
@@ -86,6 +86,16 @@ TEMPLATE <templates/termMap.rqg>(?t, ?const, ?ref, ?role, ?kind, ?rf, ?dialect, 
   TEMPLATE <templates/termMap.rqg>(?dm, <urn:x-rml2sg:none>, "", CONCAT(?role, "dt"), "datatype", ?rf, ?dialect, ?base)
   WHERE { FILTER(BOUND(?dm)) } .
 
+  # RML-Core: a constant string with a language map (or rml:language) in an
+  # object map is tagged with the language of the map (RMLTC0032a, RMLTC0032d),
+  # after the language map is bound
+  TEMPLATE { "BIND(" ?constLangTerm " AS ?" ?role ") " }
+  WHERE {
+    FILTER(?constLang)
+    BIND(CONCAT("STRLANG(STR(", ?constText, "), ", IF(BOUND(?lang), CONCAT("\"", STR(?lang), "\""), CONCAT("?", ?role, "lang")), ")") AS ?constLang0)
+    BIND(IF(BOUND(?cond), CONCAT("IF(?cond_", ?role, ", ", ?constLang0, ", ?none)"), ?constLang0) AS ?constLangTerm)
+  } .
+
   # the term, from the lexical form
   TEMPLATE { "BIND(" ?term " AS ?" ?role ") " }
   WHERE {
@@ -93,28 +103,32 @@ TEMPLATE <templates/termMap.rqg>(?t, ?const, ?ref, ?role, ?kind, ?rf, ?dialect, 
     BIND(CONCAT("?l_", ?role) AS ?l)
     BIND(CONCAT("STR(", ?l, ")") AS ?sl)
     BIND(CONCAT("\"", REPLACE(REPLACE(?base, "\\\\", "\\\\\\\\"), "\"", "\\\\\""), "\"") AS ?baseText)
-    # rml:UnsafeIRI, rml:UnsafeURI (RML-Core): the string as it is, unchecked
-    # (fun:unsafeIRI, SPARQL-Generate 2.6.1): an IRI with a space (RMLTC0027b)
+    # rml:UnsafeIRI, rml:UnsafeURI (RML-Core): the values of a template are not
+    # percent-encoded (templates/text.rqg), but the result is an IRI as for
+    # rml:IRI, and a string that is not a valid IRI is a data error (the term
+    # generation rules; RMLTC0027b: a value with a space)
     BIND(?tt = "UnsafeIRI" || ?tt = "UnsafeURI" AS ?unsafe)
-    BIND(IF(?unsafe, "fun:unsafeIRI", "IRI") AS ?iriFn)
     BIND(
       IF(?kind = "key" || ?kind = "language", ?sl,
       # Rewriting R2: a template whose constant text starts with a scheme gives
       # an absolute IRI whatever the values: no test at run time
       IF((?tt = "IRI" || ?tt = "URI" || ?unsafe) && BOUND(?tpl)
          && REGEX(?tpl, "^[A-Za-z][A-Za-z0-9+.-]*:"),
-         CONCAT(?iriFn, "(", ?sl, ")"),
+         CONCAT("IRI(", ?sl, ")"),
       IF(?tt = "IRI" || ?tt = "URI" || ?unsafe,
-         CONCAT(?iriFn, "(IF(REGEX(", ?sl, ", \"^[A-Za-z][A-Za-z0-9+.-]*:\"), ", ?sl, ", CONCAT(", ?baseText, ", ", ?sl, ")))"),
+         CONCAT("IRI(IF(REGEX(", ?sl, ", \"^[A-Za-z][A-Za-z0-9+.-]*:\"), ", ?sl, ", CONCAT(", ?baseText, ", ", ?sl, ")))"),
       IF(?tt = "BlankNode", CONCAT("fun:bnode(", ?sl, ")"),
       IF(BOUND(?lang), CONCAT("STRLANG(", ?sl, ", \"", STR(?lang), "\")"),
       IF(BOUND(?lm), CONCAT("STRLANG(", ?sl, ", ?", ?role, "lang)"),
       IF(BOUND(?dt), CONCAT("STRDT(", ?sl, ", <", STR(?dt), ">)"),
       IF(BOUND(?dm), CONCAT("STRDT(", ?sl, ", ?", ?role, "dt)"),
       ?l)))))))) AS ?term1)
-    # RML-Core: the value of a reference that is not a valid IRI is a data error
-    BIND(IF(?dialect = "rmlc" && BOUND(?r) && (?tt = "IRI" || ?tt = "URI") && ?kind != "key" && ?kind != "language",
-            CONCAT("COALESCE(", ?term1, ", IF(BOUND(", ?l, "), RAISE(\"RML data error: the value of the reference is not a valid IRI\", ", ?rText, ", ", ?l, "), ?none))"),
+    # RML-Core: the value of a reference, or the string of an unsafe term map
+    # (its template values not encoded), that is not a valid IRI is a data error
+    BIND(IF(BOUND(?r), CONCAT("the value of the reference is not a valid IRI\", ", ?rText),
+            "the value of the term map is not a valid IRI\"") AS ?iriError)
+    BIND(IF(?dialect = "rmlc" && ((BOUND(?r) && (?tt = "IRI" || ?tt = "URI")) || ?unsafe) && ?kind != "key" && ?kind != "language",
+            CONCAT("COALESCE(", ?term1, ", IF(BOUND(", ?l, "), RAISE(\"RML data error: ", ?iriError, ", ", ?l, "), ?none))"),
             ?term1) AS ?term0)
     BIND(IF(BOUND(?cond), CONCAT("IF(?cond_", ?role, ", ", ?term0, ", ?none)"), ?term0) AS ?term)
   } .
@@ -142,6 +156,9 @@ WHERE {
   OPTIONAL { ?t rmlc:languageMap ?lm }
   OPTIONAL { ?t (rr:datatype|rmlc:datatype) ?dt }
   OPTIONAL { ?t rmlc:datatypeMap ?dm }
+  # a constant string tagged by a language map (see above)
+  BIND(COALESCE(?dialect = "rmlc" && ?kind = "object" && (BOUND(?lang) || BOUND(?lm))
+                && isLiteral(?c) && LANG(?c) = "" && DATATYPE(?c) = xsd:string, false) AS ?constLang)
   # term type: explicit, or the default of RML ("Default term types")
   BIND(COALESCE(REPLACE(STR(?tt0), "^.*[#/]", ""),
        IF(?kind = "object" && (BOUND(?r) || BOUND(?fe) || BOUND(?lang) || BOUND(?lm) || BOUND(?dt) || BOUND(?dm)),

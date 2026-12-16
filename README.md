@@ -37,16 +37,16 @@ object map).
 | `ql:JSONPath` / `rml:JSONPath` | `ITERATOR iter:JSONPath(<file>, "<iterator>") AS ?it`, then one `ITERATOR iter:JSONPath(?it, "<ref>", "$")` per reference: a multi-valued reference gives one term per value |
 | `ql:XPath` / `rml:XPath` | `ITERATOR iter:XPath(<file>, "<iterator>") AS ?it`, then one `ITERATOR iter:XPath(?it, "/*/<ref>/text()")` per reference |
 | `rr:constant`, `rml:reference`, `rr:template` (escapes `\{ \} \\`) | constants, variables, `CONCAT(...)` |
-| term types `IRI` (IRI-safe encoding, exact on non-ASCII), `URI`, `UnsafeIRI`, `UnsafeURI`, `Literal`, `BlankNode` | `IRI(...)` with base-IRI concatenation; `UnsafeIRI` and `UnsafeURI`: `fun:unsafeIRI(...)` (2.6.1), the string as it is, unchecked (it may hold spaces); `STRLANG`, `STRDT`, `fun:bnode(...)` |
-| `rr:language`, `rr:datatype`, `rml:languageMap`, `rml:datatypeMap` | `STRLANG`, `STRDT` |
+| term types `IRI` (IRI-safe encoding, exact on non-ASCII), `URI`, `UnsafeIRI`, `UnsafeURI`, `Literal`, `BlankNode` | `IRI(...)` with base-IRI concatenation; `UnsafeIRI` and `UnsafeURI`: the template values not percent-encoded, and a string that is not a valid IRI a data error (`RAISE`), as for the value of a reference of term type `IRI`; `STRLANG`, `STRDT`, `fun:bnode(...)` |
+| `rr:language`, `rr:datatype`, `rml:languageMap`, `rml:datatypeMap` | `STRLANG`, `STRDT`; in RML-Core, a constant string of an object map with a language map is tagged with its language (rml-core 0032a, 0032d) |
 | `rr:class`, shortcuts `rr:subject`/`rr:predicate`/`rr:object`/`rr:graph` | yes |
 | referencing object map, same logical source, no join | the parent's subject, on the same iteration |
-| referencing object map with `rr:joinCondition` (`rml:childMap`/`rml:parentMap` too) | the parent is generated once as a graph (`FROM GENERATE`), the join is a basic graph pattern over it; for a CSV child whose subject is a blank node without expression, the join is a sub-query in the child's iteration (the blank node of a row must be the same in both) |
+| referencing object map with `rr:joinCondition` (`rml:childMap`/`rml:parentMap` too) | the parent is generated once as a graph (`FROM GENERATE`), the join is a basic graph pattern over it; for a CSV child whose subject is a blank node without expression, the join is a sub-query in the child's iteration (the blank node of a row must be the same in both); a parent whose subject is a blank node without expression names the blank node of each iteration by the position of the iteration, `fun:bnode("urn:x-rml2sg:iteration:<triples map>:<position>")`, in its triples map and in the join (JSONPath, XPath, and CSV files when the triples map and the parent side of the join read a column; rml-core 0034d) |
 | `rml:baseIRI` (per triples map) | yes |
-| graph maps: `rr:graphMap`, `rr:graph`, `rml:graphMap`, `rml:graph` (RML-Core), on the subject map (every triple of the triples map, `rr:class` included) and on each predicate-object map; several graph maps: the triple in each; `rr:defaultGraph`: the default graph | the default graph outside `GRAPH` blocks, `GRAPH <g> { ... }` for a constant, `GRAPH ?g { ... }` for a template or a reference (term type IRI), bound once per row (CSV) or in a sub-query of the predicate-object map, one quad per value (JSONPath, XPath); with a join, the graph term is carried from the child's iteration |
+| graph maps: `rr:graphMap`, `rr:graph`, `rml:graphMap`, `rml:graph` (RML-Core), on the subject map (every triple of the triples map, `rr:class` included) and on each predicate-object map; several graph maps: the triple in each; `rr:defaultGraph`: the default graph | the default graph outside `GRAPH` blocks, `GRAPH <g> { ... }` for a constant, `GRAPH ?g { ... }` for a template or a reference (term type IRI, or in RML-Core `rml:BlankNode`, rml-core 0035a; a blank node graph map without expression is reported as not supported), bound once per row (CSV) or in a sub-query of the predicate-object map, one quad per value (JSONPath, XPath); with a join, the graph term is carried from the child's iteration |
 | gather maps (RML-CC, `http://w3id.org/rml/`): `rml:gather`, `rml:gatherAs` (`rdf:List`, `rdf:Bag`, `rdf:Seq`, `rdf:Alt`), `rml:strategy` (`rml:append`, `rml:cartesianProduct`), `rml:allowEmptyListAndContainer`, in a subject map or an object map, nested gather maps, named collections (`rml:template`, `rml:reference`, `rml:constant`, IRI or blank node), members that are referencing object maps, with graph maps | one sub-query per gather map at the top level: a `FROM GENERATE` iterates over the logical source and records each element of each collection with an order key (position of the iteration, member, positions of the values), then the cells (`rdf:first`, `rdf:rest`, `rdf:_n`) are built from the rank of each element in its collection (see below) |
 | function-valued term maps (RML-FNML): `rml:functionExecution`, `rml:function` or `rml:functionMap`, `rml:input` with `rml:parameter` or `rml:parameterMap`, `rml:inputValue` or `rml:inputValueMap` (reference, template, constant, function: composition), `rml:return` or `rml:returnMap`; in any term map, language and datatype maps included; `rml:condition` | the SPARQL expression of the function (see below), in place of the lexical form of the term map; a condition gives the term only when it is true |
-| a triples map without logical source, of constant term maps (RML-FNML) | a sub-query without iterator, evaluated once |
+| a triples map without logical source, of constant term maps or blank node subject maps without expression (RML-Core 0032a-d, RML-FNML) | a sub-query without iterator, evaluated once; a mapping with RML-Core subject maps and no logical source is read as RML-Core |
 | logical views (RML-LV): `rml:LogicalView`, `rml:viewOn` (a logical source or another view), `rml:field` (`rml:ExpressionField` with `rml:reference`, `rml:template` or `rml:constant`; `rml:IterableField` with `rml:iterator`; nested fields, `rml:referenceFormulation` to change formulation: JSON in CSV, CSV in JSON), the index keys `#` and `<field>.#`, `rml:leftJoin` and `rml:innerJoin` (`rml:parentLogicalView`, `rml:joinCondition` with `rml:child`/`rml:parent` or `rml:childMap`/`rml:parentMap`, joined fields) | the iteration of the view as binding clauses: one iterator per field, nested over the records of its parent (one solution per logical view iteration; a JSONPath expression field without value gives one iteration where it is null), each key bound to a variable that the term maps read as a CSV column; a join is a `FROM GENERATE` of the parent view's iterations, generated once, in which each iteration of the child looks up its key, bound beforehand (`OPTIONAL` for a left join; the joined fields `OPTIONAL`, a null field staying unbound; a child key without value is an IRI, which no key equals): the join costs the iterations of the child and their matches, not their product |
 | RML-star: `rml:quotedTriplesMap` in a subject map or an object map (star maps), on the same logical source or with `rml:joinCondition`, nested quoted triples, `rml:AssertedTriplesMap`, `rml:NonAssertedTriplesMap` | the triple term `afn:triple(s, p, o)` (Jena, RDF 1.2) of the terms of the quoted triples map on the same iteration; with a join, a `FROM GENERATE` of the quoted triples of the other source, matched in the `WHERE` clause; a non-asserted triples map generates no triple of its own |
 | RML-IO sources: `rml:source` as a literal path, `rml:FilePath` and `rml:RelativePathSource` (`rml:path`, `rml:root`); `rml:null` | the file, relative to the base IRI; a value among the null values of the source is no value (CSV) |
@@ -234,13 +234,23 @@ the expected `dumpN.*` files; an expected error passes when an error is raised (
 | suite | cases | PASS | FAIL |
 |---|---|---|---|
 | RMLio/rml-test-cases@803dd3ec (CSV, JSON, XML) | 117 | 117 | 0 |
-| kg-construct/rml-core@82ab28d4 | 76 | 76 | 0 |
+| kg-construct/rml-core@82ab28d4 | 76 | 75 | 1 |
 | kg-construct/rml-io@0cb26a2 | 73 | 72 | 1 |
 | RMLio/rml-test-cases@803dd3ec, SQL tracks (PostgreSQL, MySQL, SQL Server) | 60 + 60 + 60 | 57, 59, 58 | 3, 1, 2 |
 | kg-construct/rml-fnml@f573f79 | 22 | 22 | 0 |
 | kg-construct/rml-cc@d97fddf | 35 | 35 | 0 |
 | kg-construct/rml-lv@94beb94 | 41 | 41 | 0 |
 | kg-construct/rml-star@9517932 | 18 | 18 | 0 |
+
+The failure of rml-core is 0027b, whose expected output at that commit has IRIs with spaces
+from an `rml:UnsafeIRI` template; the generated query raises the data error of RML-Core's
+term generation rules, the expected result of 0027b from kg-construct/rml-core d5939a0 on.
+With the commits of the suites of 2026-12-16 (rml-core de2b55d, rml-io ba6bf34, rml-star
+7f76742; the other suites unchanged), the new and changed cases pass, except three: rml-io
+0003, whose expected output is not valid N-Quads (its age lines lack the final ` .`; with
+them, the case passes); rml-io 0006a, a MySQL script, which kgc-bench loads into PostgreSQL;
+rml-core 0035a, a blank node as graph name, which kgc-bench, in its comparison of the
+datasets, does not match yet. The last two pass with a change of kgc-bench.
 
 Every target case of rml-io passes (the 41 RMLTTC cases, UTF-16 with `--targets`); its
 failure is SPARQL results whose expected output types the plain literals of the file as
@@ -256,10 +266,11 @@ the text of the hexadecimal digits, not the bytes: `'\\x89...'`, `CAST('89...' A
 VARBINARY)`). The generated queries raise the data errors with `RAISE`: an unknown CSV
 column (rml-test-cases 0002c-CSV, rml-fnml 0101), a JSON or XML reference without value in
 any record (rml-test-cases 0002c-JSON, 0002c-XML, as RMLMapper, FlexRML and BURP), a value
-that is not an IRI (rml-core 0019b), a reference to an array (rml-core 0025b). The
-`rml:UnsafeIRI` values with spaces of rml-core 0027b are written as they are
-(`fun:unsafeIRI`, 2.6.1; N-Triples escapes the space as `\u0020`), although RML-Core's
-term generation rules make an invalid IRI a data error (kg-construct/rml-core#72, #265).
+that is not an IRI (rml-core 0019b), a reference to an array (rml-core 0025b), an
+`rml:UnsafeIRI` template whose values make an invalid IRI (rml-core 0027b from
+kg-construct/rml-core d5939a0 on, where the error of RML-Core's term generation rules is
+expected; at the pinned commit 82ab28d4, the expected output of 0027b has the IRIs with
+spaces, and the case fails).
 A JSONPath field without value of a logical view keeps the iteration with a null value
 (rml-lv 0010b).
 
