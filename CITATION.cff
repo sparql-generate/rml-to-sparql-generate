@@ -1,0 +1,61 @@
+cff-version: 1.2.0
+message: "If you use rml-to-sparql-generate, please cite it as below; the language SPARQL-Generate is described in the ESWC 2017 paper of the references."
+title: "rml-to-sparql-generate"
+abstract: "A translator of RML mappings into SPARQL-Generate queries, written in SPARQL-Generate: a TEMPLATE query that reads an RML mapping (RML 1.x, RML-Core and the RML modules) and writes an equivalent GENERATE query, which makes SPARQL-Generate an implementation of RML."
+type: software
+license: Apache-2.0
+version: "0.5.5"
+date-released: "2026-12-16"
+doi: "10.5281/zenodo.24441881"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24441881"
+    description: "All versions (concept DOI)"
+  - type: doi
+    value: "10.5281/zenodo.25261999"
+    description: "Version 0.5.5"
+repository-code: "https://github.com/sparql-generate/rml-to-sparql-generate"
+authors:
+  - family-names: "Lefrançois"
+    given-names: "Maxime"
+    affiliation: "Mines Saint-Étienne"
+keywords:
+  - RML
+  - SPARQL
+  - SPARQL-Generate
+  - RDF
+  - knowledge graph construction
+references:
+  - type: software
+    title: "SPARQL-Generate"
+    doi: "10.5281/zenodo.4041198"
+    repository-code: "https://github.com/sparql-generate/sparql-generate"
+    authors:
+      - family-names: "Lefrançois"
+        given-names: "Maxime"
+      - family-names: "Zimmermann"
+        given-names: "Antoine"
+      - family-names: "Bakerally"
+        given-names: "Noorani"
+  - type: conference-paper
+    title: "A SPARQL Extension for Generating RDF from Heterogeneous Formats"
+    authors:
+      - family-names: "Lefrançois"
+        given-names: "Maxime"
+      - family-names: "Zimmermann"
+        given-names: "Antoine"
+      - family-names: "Bakerally"
+        given-names: "Noorani"
+    collection-title: "The Semantic Web. ESWC 2017"
+    collection-type: proceedings
+    conference:
+      name: "Extended Semantic Web Conference (ESWC 2017)"
+      city: "Portorož"
+      country: "SI"
+    publisher:
+      name: "Springer"
+    volume: 10249
+    start: 35
+    end: 50
+    year: 2017
+    doi: "10.1007/978-3-319-58068-5_3"
